@@ -10,3 +10,5 @@ __pycache__
 tests
 db
 README.md
+*.sqlite3
+.env.sqlite.example

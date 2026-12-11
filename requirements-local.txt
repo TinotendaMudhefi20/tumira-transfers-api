@@ -1,0 +1,6 @@
+# Everything needed to run and test the API on a laptop with SQLite (no PostgreSQL, no Docker).
+Django>=5.2,<5.3
+djangorestframework>=3.16,<3.17
+pytest>=8.3,<9
+pytest-django>=4.9,<5
+ruff>=0.8

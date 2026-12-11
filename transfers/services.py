@@ -14,7 +14,7 @@ from .errors import (
     TransferNotFound,
 )
 from .models import Customer, Recipient, Transfer
-from .money import build_quote
+from .money import Quote, build_quote
 
 logger = logging.getLogger(__name__)
 
@@ -110,3 +110,18 @@ def list_customer_transfers(customer_id: int, status: str | None = None) -> list
     if status is not None:
         transfers = transfers.filter(status=status)
     return list(transfers.order_by("-created_at", "-id"))
+
+
+def get_quote(amount: Decimal) -> Quote:
+    """The fee and total for an amount, so screens can show them before sending."""
+    return build_quote(amount)
+
+
+def list_customers() -> list[Customer]:
+    return list(Customer.objects.order_by("id"))
+
+
+def list_customer_recipients(customer_id: int) -> list[Recipient]:
+    if customer_id > MAX_ID or not Customer.objects.filter(pk=customer_id).exists():
+        raise CustomerNotFound(f"Customer {customer_id} not found.")
+    return list(Recipient.objects.filter(customer_id=customer_id).order_by("full_name", "id"))

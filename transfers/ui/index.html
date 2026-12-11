@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tumira Transfers</title>
+<style>
+  :root {
+    --bg: #f4f7f5; --card: #ffffff; --text: #15231c; --muted: #5b6a62;
+    --border: #dce5e0; --accent: #0f7a4a; --accent-dark: #0b5c38; --danger: #b3261e;
+    --input-bg: #ffffff; --row-hover: #f7faf8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1613; --card: #17211c; --text: #e6efe9; --muted: #93a49a;
+      --border: #27352d; --accent: #2fbf7a; --accent-dark: #4fd696; --danger: #ff8a80;
+      --input-bg: #101a15; --row-hover: #1b2822;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { background: var(--card); border-bottom: 1px solid var(--border); }
+  .bar { max-width: 1100px; margin: 0 auto; padding: 14px 20px; display: flex;
+         flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  .brand { font-size: 20px; font-weight: 700; color: var(--accent); letter-spacing: .3px; }
+  .brand small { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 8px; }
+  .who { display: flex; align-items: center; gap: 8px; }
+  main { max-width: 1100px; margin: 20px auto; padding: 0 20px 40px; display: grid;
+         grid-template-columns: 340px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  h2 { margin: 0 0 14px; font-size: 17px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  select, input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+                  background: var(--input-bg); color: var(--text); font: inherit; }
+  select:focus, input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .who select { width: auto; min-width: 190px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid transparent; }
+  .primary { width: 100%; margin-top: 16px; padding: 11px; background: var(--accent); color: #fff; font-weight: 600; }
+  .primary:hover:not(:disabled) { background: var(--accent-dark); }
+  .primary:disabled { opacity: .55; cursor: not-allowed; }
+  .ghost { background: transparent; border-color: var(--border); color: var(--text); padding: 7px 12px; }
+  .ghost:hover { background: var(--row-hover); }
+  .danger { background: transparent; border-color: var(--danger); color: var(--danger); padding: 4px 10px; font-size: 13px; }
+  .danger:hover { background: var(--danger); color: #fff; }
+  .quote { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--row-hover);
+           border: 1px dashed var(--border); font-size: 14px; min-height: 66px; }
+  .quote .row { display: flex; justify-content: space-between; }
+  .quote .total { font-weight: 700; border-top: 1px solid var(--border); margin-top: 6px; padding-top: 6px; }
+  .muted { color: var(--muted); }
+  .error { color: var(--danger); font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .head h2 { margin: 0; }
+  .tools { display: flex; gap: 8px; align-items: center; }
+  .tools select { width: auto; padding: 7px 10px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .5px;
+       color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  tbody tr:hover { background: var(--row-hover); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .empty { text-align: center; color: var(--muted); padding: 28px 10px; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .badge.pending { background: #fff3cd; color: #7a5b00; }
+  .badge.paid { background: #d6f5e3; color: #0b5c38; }
+  .badge.failed { background: #fde0de; color: #a1241c; }
+  .badge.cancelled { background: #e7eaea; color: #4a5551; }
+  @media (prefers-color-scheme: dark) {
+    .badge.pending { background: #3d3410; color: #ffd866; } .badge.paid { background: #12382a; color: #6ee7a6; }
+    .badge.failed { background: #3f1d1a; color: #ff9d95; } .badge.cancelled { background: #26302b; color: #aab6af; }
+  }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: 92vw;
+           padding: 11px 18px; border-radius: 10px; color: #fff; font-size: 14px; display: none; z-index: 10;
+           box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+  #toast.ok { background: var(--accent-dark); } #toast.bad { background: #b3261e; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 0 20px 30px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">Tumira <small>transfers demo</small></div>
+    <div class="who">
+      <label for="customer" style="margin:0">Signed in as</label>
+      <select id="customer" aria-label="Customer"></select>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Send money</h2>
+    <form id="send-form" novalidate>
+      <label for="recipient">Recipient</label>
+      <select id="recipient"></select>
+
+      <label for="amount">Amount (USD)</label>
+      <input id="amount" inputmode="decimal" autocomplete="off" placeholder="10.00 to 1000.00">
+
+      <div class="quote" id="quote" aria-live="polite"><span class="muted">Enter an amount to see the fee.</span></div>
+      <div class="error" id="form-error" role="alert"></div>
+      <button class="primary" id="send" type="submit">Send transfer</button>
+    </form>
+    <p class="muted" style="font-size:13px;margin:14px 0 0">
+      Fee: 3% of the amount, minimum USD 2.00. You pay the amount plus the fee.
+      New transfers start as <b>PENDING</b> and can be cancelled while pending.
+    </p>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>Transfers</h2>
+      <div class="tools">
+        <label for="status" style="margin:0">Status</label>
+        <select id="status" aria-label="Filter by status">
+          <option value="">All</option>
+          <option>PENDING</option><option>PAID</option><option>FAILED</option><option>CANCELLED</option>
+        </select>
+        <button class="ghost" id="refresh" type="button">Refresh</button>
+      </div>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>Date</th><th>Recipient</th>
+            <th class="num">Amount</th><th class="num">Fee</th><th class="num">Total</th>
+            <th>Status</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer>Demo system: there is no login, so any customer can be picked. All amounts are in USD.</footer>
+<div id="toast" role="status"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const FIELD_LABELS = { amount: "Amount", recipientId: "Recipient", customerId: "Customer", status: "Status" };
+
+  let customerId = null;
+  let recipientNames = new Map();
+  let quoteSeq = 0;
+  let quoteTimer = null;
+  let toastTimer = null;
+
+  async function request(path, options = {}) {
+    try {
+      const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+      let body = null;
+      try { body = await res.json(); } catch (_) { /* no JSON body */ }
+      return { ok: res.ok, status: res.status, body };
+    } catch (_) {
+      return { ok: false, status: 0, body: null };
+    }
+  }
+
+  function errorText(r) {
+    if (r.status === 0) return "Cannot reach the server. Is it running?";
+    const e = r.body && r.body.error;
+    if (!e) return "Something went wrong (HTTP " + r.status + ").";
+    const parts = [];
+    if (e.details && typeof e.details === "object") {
+      for (const [field, msgs] of Object.entries(e.details)) {
+        parts.push((FIELD_LABELS[field] || field) + ": " + [].concat(msgs).join(" "));
+      }
+    }
+    return parts.length ? parts.join(" ") : e.message;
+  }
+
+  function toast(message, ok) {
+    const el = $("toast");
+    el.textContent = message;
+    el.className = ok ? "ok" : "bad";
+    el.style.display = "block";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.style.display = "none"; }, 5000);
+  }
+
+  function option(value, text) {
+    const o = document.createElement("option");
+    o.value = value;
+    o.textContent = text;
+    return o;
+  }
+
+  function cell(text, className) {
+    const td = document.createElement("td");
+    td.textContent = text;
+    if (className) td.className = className;
+    return td;
+  }
+
+  function renderTransfers(transfers) {
+    const rows = $("rows");
+    rows.replaceChildren();
+    if (!transfers.length) {
+      const tr = document.createElement("tr");
+      const td = cell("No transfers to show.", "empty");
+      td.colSpan = 8;
+      tr.appendChild(td);
+      rows.appendChild(tr);
+      return;
+    }
+    for (const t of transfers) {
+      const tr = document.createElement("tr");
+      tr.appendChild(cell(t.id));
+      tr.appendChild(cell(new Date(t.createdAt).toLocaleString()));
+      tr.appendChild(cell(recipientNames.get(t.recipientId) || "Recipient #" + t.recipientId));
+      tr.appendChild(cell(t.amount, "num"));
+      tr.appendChild(cell(t.fee, "num"));
+      tr.appendChild(cell(t.total, "num"));
+
+      const statusTd = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = "badge " + t.status.toLowerCase();
+      badge.textContent = t.status;
+      statusTd.appendChild(badge);
+      tr.appendChild(statusTd);
+
+      const actionTd = document.createElement("td");
+      if (t.status === "PENDING") {
+        const btn = document.createElement("button");
+        btn.className = "danger";
+        btn.type = "button";
+        btn.textContent = "Cancel";
+        btn.addEventListener("click", () => cancelTransfer(t.id, btn));
+        actionTd.appendChild(btn);
+      }
+      tr.appendChild(actionTd);
+      rows.appendChild(tr);
+    }
+  }
+
+  async function loadTransfers() {
+    const status = $("status").value;
+    const query = status ? "?status=" + encodeURIComponent(status) : "";
+    const r = await request("/customers/" + customerId + "/transfers" + query);
+    if (r.ok) renderTransfers(r.body);
+    else toast(errorText(r), false);
+  }
+
+  async function loadCustomer() {
+    const r = await request("/customers/" + customerId + "/recipients");
+    const select = $("recipient");
+    select.replaceChildren();
+    recipientNames = new Map();
+    if (!r.ok) { toast(errorText(r), false); return; }
+
+    for (const rec of r.body) {
+      recipientNames.set(rec.id, rec.fullName);
+      select.appendChild(option(rec.id, rec.fullName));
+    }
+    const hasRecipients = r.body.length > 0;
+    if (!hasRecipients) select.appendChild(option("", "No saved recipients"));
+    select.disabled = !hasRecipients;
+    $("send").disabled = !hasRecipients;
+    $("form-error").textContent = hasRecipients ? "" : "This customer has no saved recipients yet.";
+    await loadTransfers();
+  }
+
+  function showQuote(html) { $("quote").replaceChildren(...html); }
+
+  function quoteLine(label, value, extraClass) {
+    const row = document.createElement("div");
+    row.className = "row" + (extraClass ? " " + extraClass : "");
+    const a = document.createElement("span"); a.textContent = label;
+    const b = document.createElement("span"); b.textContent = value;
+    row.append(a, b);
+    return row;
+  }
+
+  function mutedText(text) {
+    const s = document.createElement("span");
+    s.className = "muted";
+    s.textContent = text;
+    return s;
+  }
+
+  function updateQuote() {
+    clearTimeout(quoteTimer);
+    const value = $("amount").value.trim();
+    if (!value) { showQuote([mutedText("Enter an amount to see the fee.")]); return; }
+    const mine = ++quoteSeq;
+    quoteTimer = setTimeout(async () => {
+      const r = await request("/quote?amount=" + encodeURIComponent(value));
+      if (mine !== quoteSeq) return; // a newer keystroke has already replaced this one
+      if (r.ok) {
+        showQuote([
+          quoteLine("Amount", "USD " + r.body.amount),
+          quoteLine("Fee", "USD " + r.body.fee),
+          quoteLine("You pay", "USD " + r.body.total, "total"),
+        ]);
+      } else {
+        showQuote([mutedText(errorText(r).replace(/^Amount: /, ""))]);
+      }
+    }, 250);
+  }
+
+  async function sendTransfer(event) {
+    event.preventDefault();
+    $("form-error").textContent = "";
+    const button = $("send");
+    button.disabled = true;
+    const r = await request("/transfers", {
+      method: "POST",
+      body: JSON.stringify({
+        customerId: customerId,
+        recipientId: Number($("recipient").value),
+        amount: $("amount").value.trim(),
+      }),
+    });
+    button.disabled = false;
+
+    if (r.ok) {
+      toast("Transfer #" + r.body.id + " created. Total USD " + r.body.total + ", status PENDING.", true);
+      $("amount").value = "";
+      updateQuote();
+      await loadTransfers();
+    } else {
+      $("form-error").textContent = errorText(r);
+    }
+  }
+
+  async function cancelTransfer(id, button) {
+    if (!confirm("Cancel transfer #" + id + "?")) return;
+    button.disabled = true;
+    const r = await request("/transfers/" + id + "/cancel", { method: "PATCH" });
+    if (r.ok) toast("Transfer #" + id + " cancelled.", true);
+    else toast(errorText(r), false); // for example a 409 if it is no longer pending
+    await loadTransfers();
+  }
+
+  async function start() {
+    const r = await request("/customers");
+    if (!r.ok || !r.body.length) { toast(errorText(r), false); return; }
+    for (const c of r.body) $("customer").appendChild(option(c.id, c.fullName));
+    customerId = Number($("customer").value);
+    await loadCustomer();
+  }
+
+  $("customer").addEventListener("change", () => { customerId = Number($("customer").value); loadCustomer(); });
+  $("status").addEventListener("change", loadTransfers);
+  $("refresh").addEventListener("click", loadTransfers);
+  $("amount").addEventListener("input", updateQuote);
+  $("send-form").addEventListener("submit", sendTransfer);
+  start();
+})();
+</script>
+</body>
+</html>

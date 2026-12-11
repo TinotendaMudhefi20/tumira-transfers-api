@@ -3,16 +3,14 @@
 from rest_framework import serializers
 
 from . import lifecycle
-from .models import Transfer
+from .models import Customer, Recipient, Transfer
 from .money import MAX_AMOUNT, MIN_AMOUNT
 from .services import MAX_ID
 
 
-class CreateTransferSerializer(serializers.Serializer):
-    customerId = serializers.IntegerField(min_value=1, max_value=MAX_ID)
-    recipientId = serializers.IntegerField(min_value=1, max_value=MAX_ID)
+def _amount_field() -> serializers.DecimalField:
     # More than two decimal places is rejected rather than silently rounded.
-    amount = serializers.DecimalField(
+    return serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
         min_value=MIN_AMOUNT,
@@ -26,6 +24,16 @@ class CreateTransferSerializer(serializers.Serializer):
             "max_whole_digits": f"Amount must be at most {MAX_AMOUNT}.",
         },
     )
+
+
+class CreateTransferSerializer(serializers.Serializer):
+    customerId = serializers.IntegerField(min_value=1, max_value=MAX_ID)
+    recipientId = serializers.IntegerField(min_value=1, max_value=MAX_ID)
+    amount = _amount_field()
+
+
+class QuoteQuerySerializer(serializers.Serializer):
+    amount = _amount_field()
 
 
 class TransferListQuerySerializer(serializers.Serializer):
@@ -59,4 +67,22 @@ class TransferSerializer(serializers.ModelSerializer):
             "createdAt",
             "updatedAt",
         ]
+        read_only_fields = fields
+
+
+class CustomerSerializer(serializers.ModelSerializer):
+    fullName = serializers.CharField(source="full_name")
+
+    class Meta:
+        model = Customer
+        fields = ["id", "fullName"]
+        read_only_fields = fields
+
+
+class RecipientSerializer(serializers.ModelSerializer):
+    fullName = serializers.CharField(source="full_name")
+
+    class Meta:
+        model = Recipient
+        fields = ["id", "fullName"]
         read_only_fields = fields

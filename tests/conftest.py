@@ -20,14 +20,20 @@ from transfers.money import build_quote
 DB_DIR = Path(__file__).resolve().parent.parent / "db"
 SCHEMA_SQL = DB_DIR / "schema.sql"
 SEED_SQL = DB_DIR / "seed.sql"
+SQLITE_SCHEMA_SQL = DB_DIR / "sqlite" / "schema.sql"
 QUERIES_SQL = DB_DIR / "queries.sql"
 
 
 @pytest.fixture(scope="session")
 def django_db_setup(django_db_setup, django_db_blocker):
-    """Extend pytest-django's setup: load schema.sql into the fresh test database."""
-    with django_db_blocker.unblock(), connection.cursor() as cursor:
-        cursor.execute(SCHEMA_SQL.read_text())
+    """Extend pytest-django's setup: load the schema file into the fresh test database."""
+    with django_db_blocker.unblock():
+        if connection.vendor == "sqlite":
+            connection.ensure_connection()
+            connection.connection.executescript(SQLITE_SCHEMA_SQL.read_text())
+        else:
+            with connection.cursor() as cursor:
+                cursor.execute(SCHEMA_SQL.read_text())
 
 
 @pytest.fixture

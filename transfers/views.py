@@ -1,20 +1,40 @@
 """Thin HTTP layer: parse, call a service, shape the response."""
 
 import logging
+from functools import cache
+from pathlib import Path
 
 from django.db import Error as DatabaseError
 from django.db import connection
+from django.http import HttpResponse
+from django.views.decorators.http import require_GET
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import services
 from .serializers import (
     CreateTransferSerializer,
+    CustomerSerializer,
+    QuoteQuerySerializer,
+    RecipientSerializer,
     TransferListQuerySerializer,
     TransferSerializer,
 )
 
 logger = logging.getLogger(__name__)
+
+UI_FILE = Path(__file__).resolve().parent / "ui" / "index.html"
+
+
+@cache
+def _ui_html() -> str:
+    return UI_FILE.read_text(encoding="utf-8")
+
+
+@require_GET
+def home(request):
+    """The web interface: one static page that talks to the API below."""
+    return HttpResponse(_ui_html(), content_type="text/html; charset=utf-8")
 
 
 class HealthView(APIView):
@@ -70,3 +90,27 @@ class CustomerTransfersView(APIView):
             customer_id, status=query.validated_data.get("status")
         )
         return Response(TransferSerializer(transfers, many=True).data)
+
+
+class CustomerListView(APIView):
+    def get(self, request):
+        return Response(CustomerSerializer(services.list_customers(), many=True).data)
+
+
+class CustomerRecipientsView(APIView):
+    def get(self, request, customer_id: int):
+        recipients = services.list_customer_recipients(customer_id)
+        return Response(RecipientSerializer(recipients, many=True).data)
+
+
+class QuoteView(APIView):
+    def get(self, request):
+        # A plain dict, for the same reason as in CustomerTransfersView.
+        raw = {"amount": request.query_params["amount"]} if "amount" in request.query_params else {}
+        query = QuoteQuerySerializer(data=raw)
+        query.is_valid(raise_exception=True)
+
+        quote = services.get_quote(query.validated_data["amount"])
+        return Response(
+            {"amount": str(quote.amount), "fee": str(quote.fee), "total": str(quote.total)}
+        )

@@ -3,12 +3,20 @@
 from decimal import Decimal
 
 import pytest
+from django.conf import settings
 from django.db import IntegrityError, connection, transaction
 
 from transfers.models import Customer, Recipient, Transfer
 from transfers.money import calculate_fee
 
 from .conftest import QUERIES_SQL, SEED_SQL
+
+# seed.sql / queries.sql are the PostgreSQL versions. The SQLite copies are checked by hand
+# with `python manage.py init_local_db` and `python manage.py show_queries`.
+postgres_only = pytest.mark.skipif(
+    settings.DATABASES["default"]["ENGINE"] != "django.db.backends.postgresql",
+    reason="PostgreSQL seed/queries files",
+)
 
 
 def insert_transfer(customer, recipient, **overrides):
@@ -74,6 +82,7 @@ def test_customer_with_transfers_cannot_be_deleted(customer, recipient):
         Customer.objects.filter(pk=customer.id).delete()
 
 
+@postgres_only
 def test_seed_data_is_consistent_with_the_fee_calculator(db):
     with connection.cursor() as cursor:
         cursor.execute(SEED_SQL.read_text())
@@ -93,6 +102,7 @@ def test_seed_data_is_consistent_with_the_fee_calculator(db):
         assert total == amount + fee
 
 
+@postgres_only
 def test_queries_sql_runs_against_seed_data(db):
     statements = [s.strip() for s in QUERIES_SQL.read_text().split(";") if s.strip()]
     assert len(statements) == 3

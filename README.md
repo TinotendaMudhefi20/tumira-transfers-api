@@ -1,8 +1,8 @@
 # Tumira Transfers API
 
-A small money-transfer service: customers send USD to recipients they have saved, and the
+A small money-transfer system: customers send USD to recipients they have saved, and the
 service works out the fee, stores the transfer as `PENDING`, and lets a pending transfer be
-cancelled. I built it as the take-home practical for the Wiremit Graduate Trainee (Engineering)
+cancelled. It has a REST API and a simple web page on top of it, both served by the same app. I built it as the take-home practical for the Wiremit Graduate Trainee (Engineering)
 role. It is a learning/assessment project and is not Wiremit's system.
 
 **Where I focused:** backend correctness and data integrity. I spent most of my time on exact
@@ -12,10 +12,10 @@ in the good way.
 
 ## Contents
 
-- [Architecture](#architecture) · [Technology choices](#technology-choices) · [Database design](#database-design)
+- [Web interface](#the-web-interface) · [Architecture](#architecture) · [Technology choices](#technology-choices) · [Database design](#database-design)
 - [Fee calculation](#fee-calculation) · [API](#api) · [Assumptions](#assumptions)
 - [Security and data integrity](#security-and-data-integrity)
-- [Run it](#run-it-with-docker) · [Tests](#run-the-tests) · [Sample requests](#sample-requests) · [SQL queries](#the-sql-queries)
+- [Run it locally](#run-it-locally-no-docker-no-postgresql) · [Run it with Docker](#run-it-with-docker) · [Tests](#run-the-tests) · [Sample requests](#sample-requests) · [SQL queries](#the-sql-queries)
 - [Known limitations](#known-limitations) · [What I would do next](#what-i-would-do-next)
 
 ## Architecture
@@ -33,10 +33,11 @@ HTTP (views.py) -> validation (serializers.py) -> rules + DB (services.py) -> mo
 | `transfers/lifecycle.py` | Statuses and which transitions are allowed. |
 | `transfers/services.py` | Create, get, cancel, list. Transactions and business rules live here. |
 | `transfers/serializers.py` | Checks the shape of requests and renders responses. No business rules. |
-| `transfers/views.py` | Thin: parse, call a service, return a response. |
+| `transfers/views.py` | Thin: parse, call a service, return a response. Also serves the web page. |
+| `transfers/ui/index.html` | The web interface: one static page with plain JavaScript that calls the API. |
 | `transfers/errors.py` | Domain errors, and the single handler that gives every error the same JSON shape. |
 | `transfers/models.py` | Unmanaged models mapped onto the tables in `db/schema.sql`. |
-| `db/` | `schema.sql`, `seed.sql`, `queries.sql`. |
+| `db/` | `schema.sql`, `seed.sql`, `queries.sql` (PostgreSQL), plus SQLite copies in `db/sqlite/`. |
 | `tests/` | Fee tests, endpoint tests, and tests that hit the schema constraints directly. |
 
 I did not add repositories or interfaces. The ORM is called straight from the services, because
@@ -117,6 +118,12 @@ Money is returned as strings (`"100.00"`), never JSON floats.
 | `GET /transfers/{id}` | `200` | `404` |
 | `PATCH /transfers/{id}/cancel` | `200` with the updated transfer | `404`, or `409` if the transfer is not `PENDING` |
 | `GET /customers/{id}/transfers` | `200` array, newest first | `404` unknown customer, `400` invalid `?status=` |
+| `GET /customers` | `200` array of `{id, fullName}` | |
+| `GET /customers/{id}/recipients` | `200` array of `{id, fullName}` | `404` unknown customer |
+| `GET /quote?amount=100.00` | `200 {"amount","fee","total"}` | `400` same amount rules as `POST /transfers` |
+
+The first five rows are the endpoints from the brief. The last three are read-only helpers that the
+web page needs (who can I pick, who can they send to, what will it cost). They expose only ids and names.
 
 `POST /transfers` body: `{"customerId": 1, "recipientId": 1, "amount": "100.00"}`.
 `?status=` is case-insensitive (`paid` works) and an unknown value is a `400` listing the valid ones,
@@ -165,6 +172,52 @@ The brief left a few things open. This is what I decided:
 - A least-privilege database role, a secrets manager, dependency scanning.
 - Real payment processing: nothing moves a transfer from `PENDING` to `PAID`.
 
+## The web interface
+
+Open http://127.0.0.1:8000/ once the server is running (locally or in Docker).
+
+- Pick a customer at the top right ("Signed in as"; there is no login, see limitations).
+- **Send money:** choose a saved recipient, type an amount, and the fee and total appear as you type.
+  The preview comes from the server (`GET /quote`), so the page never calculates money itself.
+  Errors from the API, such as an amount below 10.00, are shown under the form.
+- **Transfers:** the customer's transfers, newest first, with a status filter. A `PENDING` transfer
+  has a **Cancel** button. If it has already changed state, the API's 409 message is shown.
+- Customer 4 has no recipients and no transfers, to show the empty states.
+
+The page is one HTML file with no build step and no framework. Everything from the API is written
+into the page with `textContent`, never as HTML.
+
+## Run it locally (no Docker, no PostgreSQL)
+
+For trying the API on a laptop with nothing but Python. This uses SQLite instead of PostgreSQL.
+On Windows (Command Prompt):
+
+```bat
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements-local.txt
+copy .env.sqlite.example .env
+python manage.py init_local_db
+python manage.py runserver
+```
+
+Then open http://127.0.0.1:8000/ for the web interface (or `/health` for the API). On Mac/Linux use `source .venv/bin/activate` and `cp` instead of `copy`.
+
+| Command | What it does |
+|---|---|
+| `python manage.py init_local_db` | Creates `tumira.sqlite3` from `db/sqlite/schema.sql` and loads the sample data. `--reset` starts over. |
+| `python manage.py show_queries` | Runs the three queries from the brief and prints the results as tables. |
+| `pytest` | Runs the test suite. |
+
+The settings read `.env` automatically (real environment variables win), so there is nothing to
+`source` or `set`.
+
+**SQLite is a convenience, not the target.** PostgreSQL is what Docker and CI use. SQLite has no
+exact decimal type, so there the money columns are stored as numbers and the `total = amount + fee`
+check allows half a cent of float noise. The application still does all money maths with `Decimal`.
+`db/sqlite/` mirrors `db/` and has to be kept in step with it. Two tests that check the PostgreSQL
+seed and query files are skipped in SQLite mode.
+
 ## Run it with Docker
 
 Requires Docker with Compose.
@@ -197,14 +250,16 @@ The simplest source of one is the compose database:
 cp .env.example .env
 docker compose up -d db                     # Postgres on 127.0.0.1:5432
 
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-set -a; source .env; set +a                 # load the settings into your shell
 pytest
 ruff check .
 ```
 
-On Windows, use Git Bash for the `source` line, or set the variables from `.env` in PowerShell.
+The settings load `.env` themselves, so no extra step is needed. `.env` needs `DATABASE_ENGINE=postgres`
+and `POSTGRES_HOST=localhost` (the defaults in `.env.example`). To test against SQLite instead, see
+"Run it locally".
+
 CI (`.github/workflows/ci.yml`) runs ruff and pytest against a Postgres service on every push, then
 a second job builds the Docker images, starts the stack, calls `/health`, creates a transfer and
 runs `queries.sql`.
@@ -260,8 +315,9 @@ docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < d
 - `GET /customers/{id}/transfers` is not paginated.
 - Only `PENDING -> CANCELLED` is reachable through the API. `PAID` and `FAILED` exist in the schema
   and lifecycle table but nothing sets them yet.
-- No endpoints to create customers or recipients.
-- No migrations: schema changes mean editing `schema.sql` by hand.
+- No endpoints or screens to create customers or recipients.
+- The web page has no login: it lets you act as any customer, which is only acceptable for a demo.
+- No migrations: schema changes mean editing `schema.sql` by hand (and the SQLite copy in `db/sqlite/`).
 - Trailing slashes are not accepted (`/transfers/` is a 404).
 
 ## What I would do next
